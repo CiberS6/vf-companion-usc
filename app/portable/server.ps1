@@ -9,6 +9,9 @@ $types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; char
 $saved = Join-Path $PSScriptRoot 'maps-path.txt'
 $maps = $null
 if (Test-Path -LiteralPath $saved) { $maps = [IO.File]::ReadAllText($saved).Trim() }
+# Inside a USC folder there is nothing to choose.
+$nearby = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\maps.db"))
+if (-not $maps -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\usc-game.exe"))) { $maps = $nearby }
 # What the USC skin shows. The app sends it, and the skin asks for it.
 $skin = ''
 $skinVersion = $null

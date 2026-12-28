@@ -8,6 +8,16 @@ Volforce, goals and a MAXXIVE gauge for [Unnamed SDVX Clone](https://github.com/
 | `skin/` | Nightfall with VF6, VF7, exact levels and the goals from the app |
 | `client/` | Changes to USC: MAXXIVE gauge, jump to a chart from the app, FPS limit in the settings |
 
+## Easy setup
+
+With `vf-companion-usc-setup-<version>.zip` you do not have to build anything:
+
+1. Extract it, close USC and open `setup.bat`.
+2. Choose the `usc-game.exe` you play with now. Setup makes a copy next to it and does not change the original.
+3. Open `usc-game.exe` in the new "... MAXXIVE" folder.
+
+Your songs stay where they are. To use another songs folder: Settings > Game > Songs folder path.
+
 ## Build the modified USC
 
 You need Git, Node.js 22 and [MSYS2](https://www.msys2.org) in `client/tools/msys64`, with these UCRT64 packages:
