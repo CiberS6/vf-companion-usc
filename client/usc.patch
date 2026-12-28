@@ -1,0 +1,706 @@
+diff --git a/Beatmap/include/Beatmap/PlaybackOptions.hpp b/Beatmap/include/Beatmap/PlaybackOptions.hpp
+index f8a2d52c..ee77e212 100644
+--- a/Beatmap/include/Beatmap/PlaybackOptions.hpp
++++ b/Beatmap/include/Beatmap/PlaybackOptions.hpp
+@@ -6,6 +6,7 @@ enum class GaugeType : uint16 {
+ 	Hard,
+ 	Permissive,
+ 	Blastive,
++	Maxxive,
+ };
+ 
+ enum class AutoFlags : uint8 {
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b113aac2..7429764e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -10,7 +10,7 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+     set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+         CACHE STRING "")
+     message("Found vcpkg root '$ENV{VCPKG_ROOT}'")
+-elseif(WIN32 AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
++elseif(WIN32 AND NOT MINGW AND NOT DEFINED ENV{MSYSTEM} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+     message(FATAL_ERROR "Could not find vcpkg root")
+ endif()
+ 
+@@ -30,6 +30,9 @@ execute_process(COMMAND git log -1 --date=short --format="%cd_%h"
+                 OUTPUT_VARIABLE GIT_DATE_HASH
+                 ERROR_QUIET
+                 OUTPUT_STRIP_TRAILING_WHITESPACE)
++if(MINGW)
++    set(GIT_DATE_HASH "\"2024-06-21_260b0505_maxxive\"")
++endif()
+ 
+ 
+ # Set output folders
+@@ -89,7 +92,7 @@ add_definitions(-DUNICODE -D_UNICODE)
+ #https://stackoverflow.com/questions/60041896/reuse-target-compile-options-from-variable-for-multiple-targets-cmake/60047012#60047012
+ add_library(cc-common INTERFACE)
+ 
+-if(WIN32)
++if(MSVC)
+     target_compile_options(cc-common INTERFACE /Zi)
+ endif()
+ 
+diff --git a/Main/CMakeLists.txt b/Main/CMakeLists.txt
+index a3a20923..a2f79b97 100644
+--- a/Main/CMakeLists.txt
++++ b/Main/CMakeLists.txt
+@@ -35,7 +35,9 @@ source_group("Include\\LightPlugin" FILES ${LIGHT_INC})
+ 
+ set(MAIN_SRC ${SRC} ${INC} ${AUDIO_SRC} ${AUDIO_INC} ${FAST_GUI_SRC} ${FAST_GUI_INC} ${NUK_INC} ${LIGHT_INC})
+ 
+-file(GLOB RESOURCE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/Resource.rc)
++if(NOT MINGW)
++    file(GLOB RESOURCE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/Resource.rc)
++endif()
+ source_group("" FILES ${RESOURCE_SRC})
+ 
+ set(PCH_SRC ${PCHROOT}/stdafx.cpp)
+@@ -71,13 +73,17 @@ if(GIT_FOUND)
+     )
+     target_compile_definitions(usc-game PRIVATE GIT_BRANCH="${GIT_BRANCH}")
+ else(GIT_FOUND)
+-    target_compile_definitions(usc-game PRIVATE GIT_COMMIT="")
++    target_compile_definitions(usc-game PRIVATE GIT_COMMIT="2024-06-21_260b0505_maxxive")
+     target_compile_definitions(usc-game PRIVATE GIT_BRANCH="master")
+ endif(GIT_FOUND)
+ 
+ set_output_postfixes(usc-game)
+ set_werror(usc-game)
+ 
++if(MINGW)
++    set_target_properties(usc-game PROPERTIES WIN32_EXECUTABLE TRUE)
++endif()
++
+ if(MSVC)
+ 	# Set debugging folder
+     set_target_properties(usc-game PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
+@@ -103,7 +109,7 @@ target_link_libraries(usc-game ${SDL2_LIBRARY})
+ target_link_libraries(usc-game ${LibArchive_LIBRARIES})
+ target_include_directories(usc-game SYSTEM PRIVATE ${LibArchive_INCLUDE_DIRS})
+ 
+-if(WIN32)
++if(WIN32 AND CRASHDUMP)
+     target_link_libraries(usc-game
+         optimized ${PROJECT_SOURCE_DIR}/third_party/breakpad/exception_handler_Release.lib
+ 		optimized ${PROJECT_SOURCE_DIR}/third_party/breakpad/crash_generation_client_Release.lib
+diff --git a/Main/include/GameConfig.hpp b/Main/include/GameConfig.hpp
+index 861993f2..8cec4ca3 100644
+--- a/Main/include/GameConfig.hpp
++++ b/Main/include/GameConfig.hpp
+@@ -236,7 +236,8 @@ DefineEnum(GaugeTypes,
+ 		   Normal,
+ 		   Hard,
+ 		   Permissive,
+-	       Blastive)
++	       Blastive,
++		   Maxxive)
+ 
+ DefineEnum(SpeedMods,
+ 		   XMod,
+diff --git a/Main/include/Gauge.hpp b/Main/include/Gauge.hpp
+index fe93a014..f9bbe90c 100644
+--- a/Main/include/Gauge.hpp
++++ b/Main/include/Gauge.hpp
+@@ -9,6 +9,8 @@ public:
+ 	virtual bool Init(MapTotals mapTotals, uint16 total, MapTime length) = 0;
+ 	virtual void LongHit() = 0;	
+ 	virtual void CritHit() = 0;
++	// Critical inside the S-CRITICAL window, and every laser slam that is hit
++	virtual void SCritHit() { CritHit(); }
+ 	virtual void NearHit() = 0;
+ 	virtual void LongMiss() = 0;
+ 	virtual void ShortMiss() = 0;
+@@ -119,3 +121,24 @@ protected:
+ 
+ 	float m_shortNearDrain;
+ };
++
++// MAXXIVE RATE: only S-CRITICALs fill it, a NEAR drains it but never empties it,
++// and there is no reduced drain at low values or on long songs.
++class GaugeMaxxive : public GaugeHard {
++public:
++	bool Init(MapTotals mapTotals, uint16 total, MapTime length) override;
++	void SCritHit() override;
++	void CritHit() override {};
++	void NearHit() override;
++	void LongMiss() override;
++	void ShortMiss() override;
++	const char* GetName() const;
++	GaugeType GetType() const;
++protected:
++	// Sum of every S-CRITICAL. One arcade measurement puts it between 2.19 and 2.286.
++	const float s_total = 2.20f;
++	const float s_nearDrain = 0.04f;
++	const float s_shortMissDrain = 0.20f;
++	const float s_longMissDrain = 0.05f;
++	const float s_nearFloor = 0.0001f;
++};
+diff --git a/Main/include/Scoring.hpp b/Main/include/Scoring.hpp
+index 385dcacd..316a0b81 100644
+--- a/Main/include/Scoring.hpp
++++ b/Main/include/Scoring.hpp
+@@ -72,6 +72,8 @@ struct MapTotals
+ 	uint32 numSingles;
+ 	// Number of laser/hold ticks
+ 	uint32 numTicks;
++	// Number of laser slams, which are also counted in numTicks
++	uint32 numSlams;
+ 	// The maximum possible score a map can give
+ 	// The score is calculated per 2 (2 = critical, 1 = near)
+ 	// Hold buttons, lasers, etc. give 2 points per tick
+@@ -91,6 +93,11 @@ public:
+ 	static ClearMark CalculateBadge(const ScoreIndex& score);
+ 	static ClearMark CalculateBestBadge(Vector<ScoreIndex*> scores);
+ 
++	// Badge as a number for the skin. The numbers are the same as in ClearMark, plus
++	// 3.5 for MAXXIVE CLEAR, so skins that only know "badge" still see an EXCESSIVE CLEAR.
++	static float CalculateBadgeEx(const ScoreIndex& score);
++	static float CalculateBestBadgeEx(const Vector<ScoreIndex*>& scores);
++
+ 	// Needs to be set to find out which objects are active/hittable
+ 	void SetPlayback(BeatmapPlayback& playback);
+ 
+@@ -272,7 +279,7 @@ private:
+ 	void m_OnTickProcessed(ScoreTick* tick, uint32 index);
+ 	void m_TickHit(ScoreTick* tick, uint32 index, MapTime delta = 0);
+ 	void m_TickMiss(ScoreTick* tick, uint32 index, MapTime delta);
+-	void m_UpdateGauges(ScoreHitRating rating, TickFlags flags);
++	void m_UpdateGauges(ScoreHitRating rating, TickFlags flags, bool sCrit = true);
+ 	void m_UpdateGaugeSamples();
+ 	void m_CleanupTicks();
+ 	void m_CleanupGauges();
+diff --git a/Main/src/Application.cpp b/Main/src/Application.cpp
+index 731573c2..9e67e9e7 100644
+--- a/Main/src/Application.cpp
++++ b/Main/src/Application.cpp
+@@ -33,6 +33,40 @@
+ #include "archive_entry.h"
+ #include "LightPlugin/LightPlugin.h"
+ 
++// Opens VF Companion with the game, minimised, when the skin supports it and "Use VF Companion" is on.
++// If it is already open, the second one closes by itself.
++static void StartCompanion(const SkinConfig& config)
++{
++#ifdef _WIN32
++	if (!config.IsSet("useCompanion") || !config.GetBool("useCompanion"))
++		return;
++
++	for (const char* folder : { "companion", "../companion" })
++	{
++		String script = Path::Normalize(Path::Absolute(String(folder) + "/server.ps1"));
++		if (!Path::FileExists(script))
++			continue;
++
++		WString command = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + Utility::ConvertToWString(script) + L"\"";
++		STARTUPINFOW startup = {};
++		startup.cb = sizeof(startup);
++		startup.dwFlags = STARTF_USESHOWWINDOW;
++		startup.wShowWindow = SW_SHOWMINNOACTIVE;
++		PROCESS_INFORMATION process = {};
++		if (CreateProcessW(nullptr, &command[0], nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, nullptr, &startup, &process))
++		{
++			CloseHandle(process.hThread);
++			CloseHandle(process.hProcess);
++		}
++		else
++		{
++			Logf("Could not open VF Companion (error %d)", Logger::Severity::Warning, (int)GetLastError());
++		}
++		return;
++	}
++#endif
++}
++
+ GameConfig g_gameConfig;
+ SkinConfig *g_skinConfig;
+ OpenGL *g_gl = nullptr;
+@@ -690,6 +724,9 @@ void __discordDisconnected(int errcode, const char *msg)
+ 
+ void __updateChecker()
+ {
++	// This is a modified build: an official update would replace it.
++	return;
++
+ 	// Handle default config or old config
+ 	if (g_gameConfig.GetBool(GameConfigKeys::OnlyRelease))
+ 	{
+@@ -1144,6 +1181,7 @@ bool Application::m_Init()
+ 	}
+ 
+ 	g_skinConfig = new SkinConfig(m_skin);
++	StartCompanion(*g_skinConfig);
+ 
+ 	// Window cursor
+ 	Image cursorImg = ImageRes::Create(Path::Absolute("skins/" + m_skin + "/textures/cursor.png"));
+diff --git a/Main/src/ChallengeSelect.cpp b/Main/src/ChallengeSelect.cpp
+index 3b994ab9..77722332 100644
+--- a/Main/src/ChallengeSelect.cpp
++++ b/Main/src/ChallengeSelect.cpp
+@@ -1673,6 +1673,8 @@ bool ChallengeManager::m_setupNextChart()
+ 	GaugeTypes gaugeType = g_gameConfig.GetEnum<Enum_GaugeTypes>(GameConfigKeys::GaugeType);
+ 	if (gaugeType == GaugeTypes::Hard && m_currentOptions.allow_excessive.Get(true))
+ 		opts.gaugeType = GaugeType::Hard;
++	if (gaugeType == GaugeTypes::Maxxive && m_currentOptions.allow_excessive.Get(true))
++		opts.gaugeType = GaugeType::Maxxive;
+ 	if (gaugeType == GaugeTypes::Permissive && m_currentOptions.allow_permissive.Get(false))
+ 		opts.gaugeType = GaugeType::Permissive;
+ 	if (gaugeType == GaugeTypes::Blastive && m_currentOptions.allow_permissive.Get(false))
+@@ -1754,7 +1756,7 @@ void ChallengeManager::ReportScore(Game* game, ClearMark clearMark)
+ 		}
+ 		else if (clearMark < ClearMark::NormalClear)
+ 		{
+-			bool canFail = game->GetPlaybackOptions().gaugeType == GaugeType::Hard;
++			bool canFail = game->GetPlaybackOptions().gaugeType == GaugeType::Hard || game->GetPlaybackOptions().gaugeType == GaugeType::Maxxive;
+ 			if (canFail)
+ 			{
+ 				// If we failed part way though we can use our distance as our percentage
+diff --git a/Main/src/FastGUI/FastGuiGame.cpp b/Main/src/FastGUI/FastGuiGame.cpp
+index 40946618..57c6ace8 100644
+--- a/Main/src/FastGUI/FastGuiGame.cpp
++++ b/Main/src/FastGUI/FastGuiGame.cpp
+@@ -270,6 +270,11 @@ bool FastGuiGame::SetGaugeColor(GaugeType type)
+ 		m_clearColors[1] = Color::FromHSV(168.0f, .65f, .69f);
+ 		break;
+ 	}
++	case GaugeType::Maxxive: {
++		m_clearColors[0] = Color::FromHSV(285.0f, .7f, .75f);
++		m_clearColors[1] = Color::FromHSV(285.0f, .6f, 1.0f);
++		break;
++	}
+ 
+ 	default:
+ 		Logf("Unknown GaugeType %d", Logger::Severity::Error, static_cast<int>(type));
+diff --git a/Main/src/Game.cpp b/Main/src/Game.cpp
+index c20b6968..419f1f3b 100755
+--- a/Main/src/Game.cpp
++++ b/Main/src/Game.cpp
+@@ -3495,6 +3495,8 @@ public:
+ 
+ 		pushIntToTable("difficulty", mapSettings.difficulty);
+ 		pushIntToTable("level", mapSettings.level);
++		if (m_chartIndex)
++			pushStringToTable("hash", m_chartIndex->hash);
+ 
+ 		//gauge table
+ 		{
+@@ -3562,6 +3564,7 @@ public:
+ 					pushIntToTable("misses", score->miss);
+ 					pushIntToTable("timestamp", score->timestamp);
+ 					pushIntToTable("badge", static_cast<int>(Scoring::CalculateBadge(*score)));
++					pushFloatToTable("badgeEx", Scoring::CalculateBadgeEx(*score));
+ 					lua_pushstring(L, "hitWindow");
+ 					HitWindow(score->hitWindowPerfect, score->hitWindowGood, score->hitWindowHold, score->hitWindowSlam).ToLuaTable(L);
+ 					lua_settable(L, -3);
+@@ -3707,6 +3710,9 @@ PlaybackOptions Game::PlaybackOptionsFromSettings()
+ 		options.gaugeLevel = (float)g_gameConfig.GetInt(GameConfigKeys::BlastiveLevel) / 2.0f;
+ 	}
+ 
++	else if (gaugeType == GaugeTypes::Maxxive)
++		options.gaugeType = GaugeType::Maxxive;
++
+ 	options.mirror = g_gameConfig.GetBool(GameConfigKeys::MirrorChart);
+ 	options.random = g_gameConfig.GetBool(GameConfigKeys::RandomizeChart);
+ 	options.backupGauge = g_gameConfig.GetBool(GameConfigKeys::BackupGauge);
+diff --git a/Main/src/Gauge.cpp b/Main/src/Gauge.cpp
+index e4f884fd..b08eff22 100644
+--- a/Main/src/Gauge.cpp
++++ b/Main/src/Gauge.cpp
+@@ -186,6 +186,51 @@ GaugeType GaugeBlastive::GetType() const
+ 	return GaugeType::Blastive;
+ }
+ 
++bool GaugeMaxxive::Init(MapTotals mapTotals, uint16 total, MapTime length)
++{
++	InitSamples(length);
++	m_gauge = 1.0f;
++
++	// A chart with its own total changes this gauge in the same proportion as the others
++	float ftotal = s_total * (total > 99 ? (float)total / 210.0f : 1.0f);
++
++	// A chip or slam is worth four ticks. Slams are already counted once in numTicks.
++	float units = (float)mapTotals.numTicks + 4.0f * (float)mapTotals.numSingles + 3.0f * (float)mapTotals.numSlams;
++	m_tickGaugeGain = units > 0.0f ? ftotal / units : 0.0f;
++	m_shortGaugeGain = m_tickGaugeGain * 4.0f;
++	return true;
++}
++
++void GaugeMaxxive::SCritHit()
++{
++	m_gauge = Math::Min(1.0f, m_gauge + m_shortGaugeGain);
++}
++
++void GaugeMaxxive::NearHit()
++{
++	m_gauge = Math::Max(Math::Min(m_gauge, s_nearFloor), m_gauge - s_nearDrain);
++}
++
++void GaugeMaxxive::LongMiss()
++{
++	m_gauge = Math::Max(0.0f, m_gauge - s_longMissDrain);
++}
++
++void GaugeMaxxive::ShortMiss()
++{
++	m_gauge = Math::Max(0.0f, m_gauge - s_shortMissDrain);
++}
++
++const char* GaugeMaxxive::GetName() const
++{
++	return "Maxxive";
++}
++
++GaugeType GaugeMaxxive::GetType() const
++{
++	return GaugeType::Maxxive;
++}
++
+ uint32 GaugeWithLevel::GetOpts() const
+ {
+ 	return (uint32)(2 * m_level);
+diff --git a/Main/src/IR.cpp b/Main/src/IR.cpp
+index 00be6eb7..3e53da1a 100644
+--- a/Main/src/IR.cpp
++++ b/Main/src/IR.cpp
+@@ -15,7 +15,8 @@ static void PopulateScoreJSON(nlohmann::json& json, const ScoreIndex& score, con
+         {"error", score.miss},
+         {"gauge", score.gauge},
+         {"options", {
+-            {"gaugeType", score.gaugeType},
++            // Score servers don't know the MAXXIVE gauge: send it as EXCESSIVE
++            {"gaugeType", score.gaugeType == GaugeType::Maxxive ? GaugeType::Hard : score.gaugeType},
+             {"gaugeOpt", score.gaugeOption},
+             {"mirror", score.mirror},
+             {"random", score.random},
+diff --git a/Main/src/ScoreScreen.cpp b/Main/src/ScoreScreen.cpp
+index b3b4af7c..bb3479c8 100644
+--- a/Main/src/ScoreScreen.cpp
++++ b/Main/src/ScoreScreen.cpp
+@@ -820,6 +820,7 @@ public:
+ 		m_PushIntToTable("lates", m_timedHits[1]);
+ 		m_PushStringToTable("grade", ToDisplayString(ToGradeMark(m_score)));
+ 		m_PushIntToTable("badge", static_cast<int>(m_badge));
++		m_PushFloatToTable("badgeEx", m_badge == ClearMark::HardClear && m_gaugeType == GaugeType::Maxxive ? 3.5f : static_cast<float>(m_badge));
+ 
+ 		if (m_multiplayer)
+ 		{
+@@ -914,6 +915,7 @@ public:
+ 				m_PushIntToTable("misses", score->miss);
+ 				m_PushIntToTable("timestamp", score->timestamp);
+ 				m_PushIntToTable("badge", static_cast<int>(Scoring::CalculateBadge(*score)));
++				m_PushFloatToTable("badgeEx", Scoring::CalculateBadgeEx(*score));
+ 				lua_pushstring(m_lua, "hitWindow");
+ 				HitWindow(score->hitWindowPerfect, score->hitWindowGood, score->hitWindowHold, score->hitWindowSlam).ToLuaTable(m_lua);
+ 				lua_settable(m_lua, -3);
+diff --git a/Main/src/Scoring.cpp b/Main/src/Scoring.cpp
+index 6e5c6266..21efd772 100755
+--- a/Main/src/Scoring.cpp
++++ b/Main/src/Scoring.cpp
+@@ -37,7 +37,7 @@ ClearMark Scoring::CalculateBadge(const ScoreIndex& score)
+ 		return ClearMark::Perfect;
+ 	if (score.miss == 0) //Full Combo
+ 		return ClearMark::FullCombo;
+-	if (score.gaugeType == GaugeType::Hard && score.gauge > 0) //Hard Clear
++	if ((score.gaugeType == GaugeType::Hard || score.gaugeType == GaugeType::Maxxive) && score.gauge > 0) //Hard Clear
+ 		return ClearMark::HardClear;
+ 
+ 	// TODO(itszn) should we have a different clear mark for these?
+@@ -58,6 +58,22 @@ ClearMark Scoring::CalculateBadge(const ScoreIndex& score)
+ 	return ClearMark::Played; //Failed
+ }
+ 
++float Scoring::CalculateBadgeEx(const ScoreIndex& score)
++{
++	const ClearMark mark = CalculateBadge(score);
++	if (mark == ClearMark::HardClear && score.gaugeType == GaugeType::Maxxive)
++		return 3.5f;
++	return static_cast<float>(mark);
++}
++
++float Scoring::CalculateBestBadgeEx(const Vector<ScoreIndex*>& scores)
++{
++	float top = 0.0f;
++	for (const ScoreIndex* score : scores)
++		top = Math::Max(top, Math::Max(1.0f, CalculateBadgeEx(*score)));
++	return top;
++}
++
+ ClearMark Scoring::CalculateBestBadge(Vector<ScoreIndex*> scores)
+ {
+ 	if (scores.size() < 1)
+@@ -183,6 +199,14 @@ void Scoring::Reset(const MapTimeRange& range)
+ 		m_gaugeStack.push_back(gauge);
+ 	}
+ 
++	// With the backup gauge on, MAXXIVE falls to EXCESSIVE before EFFECTIVE
++	if (m_options.backupGauge && m_options.gaugeType == GaugeType::Maxxive)
++	{
++		GaugeHard* gauge = new GaugeHard();
++		gauge->Init(mapTotals, total, m_endTime);
++		m_gaugeStack.push_back(gauge);
++	}
++
+ 	if (m_options.gaugeType == GaugeType::Hard)
+ 	{
+ 		GaugeHard* gauge = new GaugeHard();
+@@ -201,6 +225,12 @@ void Scoring::Reset(const MapTimeRange& range)
+ 		gauge->Init(mapTotals, total, m_endTime);
+ 		m_gaugeStack.push_back(gauge);
+ 	}
++	else if (m_options.gaugeType == GaugeType::Maxxive)
++	{
++		GaugeHard* gauge = new GaugeMaxxive();
++		gauge->Init(mapTotals, total, m_endTime);
++		m_gaugeStack.push_back(gauge);
++	}
+ 	else 
+ 	{
+ 		GaugeNormal* gauge = new GaugeNormal();
+@@ -1270,7 +1300,14 @@ void Scoring::m_TickHit(ScoreTick* tick, uint32 index, MapTime delta /*= 0*/)
+ 		stat->rating = ScoreHitRating::Perfect;
+ 		stat->hold++;
+ 	}
+-	m_UpdateGauges(stat->rating, tick->flags);
++	// Holds, lasers and FX chips with a sample have no S-CRITICAL window of their own
++	bool sCrit = true;
++	if (tick->HasFlag(TickFlags::Button))
++	{
++		const auto* button = (const ButtonObjectState*)tick->object;
++		sCrit = button->hasSample || abs(delta) <= hitWindow.perfect / 2;
++	}
++	m_UpdateGauges(stat->rating, tick->flags, sCrit);
+ 	m_OnTickProcessed(tick, index);
+ 
+ 	// Count hits per category (miss,perfect,etc.)
+@@ -1309,7 +1346,7 @@ void Scoring::m_TickMiss(ScoreTick* tick, uint32 index, MapTime delta)
+ 	categorizedHits[0]++;
+ }
+ 
+-void Scoring::m_UpdateGauges(ScoreHitRating rating, TickFlags flags)
++void Scoring::m_UpdateGauges(ScoreHitRating rating, TickFlags flags, bool sCrit)
+ {
+ 	if (m_gaugeStack.size() == 1 && m_gaugeStack.back()->FailOut())
+ 	{
+@@ -1358,11 +1395,26 @@ void Scoring::m_UpdateGauges(ScoreHitRating rating, TickFlags flags)
+ 		{
+ 			for (auto& g : m_gaugeStack)
+ 			{
+-				g->CritHit();
++				if (sCrit)
++					g->SCritHit();
++				else
++					g->CritHit();
+ 			}
+ 		}
+ 	}
+ 
++	// A gauge that emptied below the top one is lost too, so it can't fill up again
++	for (size_t i = 1; i + 1 < m_gaugeStack.size();)
++	{
++		if (m_gaugeStack[i]->FailOut())
++		{
++			delete m_gaugeStack[i];
++			m_gaugeStack.erase(m_gaugeStack.begin() + i);
++		}
++		else
++			i++;
++	}
++
+ 	while (m_gaugeStack.size() > 1 && m_gaugeStack.back()->FailOut())
+ 	{
+ 		Gauge* lostGauge = m_gaugeStack.back();
+@@ -1752,7 +1804,7 @@ void Scoring::m_OnButtonReleased(Input::Button buttonCode, int32 delta)
+ 
+ MapTotals Scoring::CalculateMapTotals() const
+ {
+-	MapTotals ret = { 0, 0, 0 };
++	MapTotals ret = { 0, 0, 0, 0 };
+ 	const Beatmap& map = m_playback->GetBeatmap();
+ 
+ 	Set<const LaserObjectState*> processedLasers;
+@@ -1786,6 +1838,8 @@ MapTotals Scoring::CalculateMapTotals() const
+ 				m_CalculateLaserTicks((LaserObjectState*)obj, laserTicks);
+ 				ret.maxScore += (uint32)ScoreHitRating::Perfect * (uint32)laserTicks.size();
+ 				ret.numTicks += (uint32)laserTicks.size();
++				for (const ScoreTick& tick : laserTicks)
++					ret.numSlams += tick.HasFlag(TickFlags::Slam) ? 1 : 0;
+ 				processedLasers.Add(laserRoot);
+ 			}
+ 		}
+diff --git a/Main/src/SettingsScreen.cpp b/Main/src/SettingsScreen.cpp
+index ce71dfb7..1a4f96d7 100644
+--- a/Main/src/SettingsScreen.cpp
++++ b/Main/src/SettingsScreen.cpp
+@@ -764,6 +764,7 @@ protected:
+ 
+ 		SelectionSetting(GameConfigKeys::AntiAliasing, m_aaModes, "Anti-aliasing (requires restart):");
+ 		SetApply(ToggleSetting(GameConfigKeys::VSync, "VSync"));
++		IntSetting(GameConfigKeys::FPSTarget, "FPS limit while playing (0 = no limit)", 0, 1000, 10);
+ 		SetApply(ToggleSetting(GameConfigKeys::ShowFps, "Show FPS"));
+ 		SetApply(ToggleSetting(GameConfigKeys::KeepFontTexture, "Save font texture (settings load faster but uses more memory)"));
+ 
+diff --git a/Main/src/SongSelect.cpp b/Main/src/SongSelect.cpp
+index 38b01f32..0a4d262b 100644
+--- a/Main/src/SongSelect.cpp
++++ b/Main/src/SongSelect.cpp
+@@ -136,6 +136,7 @@ class SelectionWheel : public SongItemSelectionWheel
+ {
+ 	// Current difficulty index
+ 	int32 m_currentlySelectedDiff = 0;
++	String m_pick;
+ 
+ public:
+ 	SelectionWheel(IApplicationTickable* owner) : SongItemSelectionWheel(owner)
+@@ -183,6 +184,40 @@ public:
+ 		{
+ 			g_application->ScriptError("songselect/songwheel", m_lua);
+ 		}
++
++		// The skin can ask for a chart by setting songwheel.pick to its hash
++		lua_getglobal(m_lua, "songwheel");
++		lua_getfield(m_lua, -1, "pick");
++		if (lua_isstring(m_lua, -1))
++		{
++			m_pick = lua_tostring(m_lua, -1);
++			lua_pushnil(m_lua);
++			lua_setfield(m_lua, -3, "pick");
++		}
++		lua_pop(m_lua, 2);
++	}
++	// Hash of the chart the skin asked for, only once
++	String TakePick()
++	{
++		String pick = m_pick;
++		m_pick = "";
++		return pick;
++	}
++	// Selects a chart if the current filter shows it
++	bool SelectChartByHash(const String &hash)
++	{
++		for (const auto &it : m_SourceCollection())
++		{
++			const Vector<ChartIndex *> charts = it.second.GetCharts();
++			for (size_t i = 0; i < charts.size(); i++)
++			{
++				if (charts[i]->hash != hash)
++					continue;
++				m_currentlySelectedDiff = (int32)i;
++				return SelectItemByItemIndex(it.first) != -1;
++			}
++		}
++		return false;
+ 	}
+ 	virtual ~SelectionWheel()
+ 	{
+@@ -435,6 +470,7 @@ private:
+ 			m_PushStringToTable("effector", diff->effector.c_str());
+ 			m_PushStringToTable("illustrator", diff->illustrator.c_str());
+ 			m_PushIntToTable("topBadge", static_cast<int>(Scoring::CalculateBestBadge(diff->scores)));
++			m_PushFloatToTable("topBadgeEx", Scoring::CalculateBestBadgeEx(diff->scores));
+ 			lua_pushstring(m_lua, "scores");
+ 			lua_newtable(m_lua);
+ 			int scoreIndex = 0;
+@@ -461,6 +497,7 @@ private:
+ 				m_PushStringToTable("playerName", *score->userName);
+ 				m_PushIntToTable("isLocal", score->localScore);
+ 				m_PushIntToTable("badge", static_cast<int>(Scoring::CalculateBadge(*score)));
++				m_PushFloatToTable("badgeEx", Scoring::CalculateBadgeEx(*score));
+ 				lua_settable(m_lua, -3);
+ 			}
+ 			lua_settable(m_lua, -3);
+@@ -596,6 +633,27 @@ public:
+ 		m_selectionWheel->SetFilter(m_currentFilters);
+ 	}
+ 
++	// Shows every song again
++	void SelectAll()
++	{
++		for (size_t i = 0; i < m_levelFilters.size(); i++)
++		{
++			if (!m_levelFilters[i]->IsAll())
++				continue;
++			m_currentLevelSelection = i;
++			SelectFilter(m_levelFilters[i], FilterType::Level);
++			break;
++		}
++		for (size_t i = 0; i < m_folderFilters.size(); i++)
++		{
++			if (!m_folderFilters[i]->IsAll())
++				continue;
++			m_currentFolderSelection = i;
++			SelectFilter(m_folderFilters[i], FilterType::Folder);
++			break;
++		}
++	}
++
+ 	void SetFiltersByIndex(uint32 level, uint32 folder)
+ 	{
+ 		if (level >= m_levelFilters.size())
+@@ -1665,6 +1723,15 @@ public:
+ 		{
+ 			TickNavigation(deltaTime);
+ 
++			const String pick = m_selectionWheel->TakePick();
++			if (!pick.empty() && !m_selectionWheel->SelectChartByHash(pick))
++			{
++				// Hidden by the search or by a filter
++				m_searchInput->input = "";
++				m_filterSelection->SelectAll();
++				if (!m_selectionWheel->SelectChartByHash(pick))
++					Logf("Chart not found: %s", Logger::Severity::Warning, pick);
++			}
+ 
+ 			m_previewPlayer.Update(deltaTime);
+ 			m_searchInput->Tick();
+diff --git a/Main/src/SongSort.cpp b/Main/src/SongSort.cpp
+index 447c2e8d..1fed7fe3 100644
+--- a/Main/src/SongSort.cpp
++++ b/Main/src/SongSort.cpp
+@@ -171,17 +171,16 @@ void ClearMarkSort::SortInplace(Vector<uint32>& vec, const Map<int32,
+ 	for (uint32 mapIndex : vec)
+ 	{
+ 		const SongSelectIndex& song = getSongFromCollection(mapIndex, collection);
+-		ClearMark maxClear = ClearMark::NotPlayed;
++		float maxClear = 0.0f;
+ 		for (auto& diff : song.GetCharts())
+ 		{
+ 			for (auto& score : diff->scores)
+ 			{
+-				ClearMark smark = Scoring::CalculateBadge(*score);
+-				if (smark > maxClear)
+-					maxClear = smark;
++				maxClear = Math::Max(maxClear, Scoring::CalculateBadgeEx(*score));
+ 			}
+ 		}
+-		m_clearMap[mapIndex] = static_cast<uint32>(maxClear);
++		// Doubled so that MAXXIVE (3.5) stays between EXCESSIVE and UC
++		m_clearMap[mapIndex] = static_cast<uint32>(maxClear * 2.0f);
+ 	}
+ 
+ 	std::sort (vec.begin(), vec.end(),
+diff --git a/Main/src/TransitionScreen.cpp b/Main/src/TransitionScreen.cpp
+index 21ca84ff..a1ae8d35 100644
+--- a/Main/src/TransitionScreen.cpp
++++ b/Main/src/TransitionScreen.cpp
+@@ -231,6 +231,7 @@ public:
+ 				pushStringToTable("illustrator", chart->illustrator);
+ 				pushStringToTable("bpm", chart->bpm);
+ 				pushIntToTable("level", chart->level);
++				pushStringToTable("hash", chart->hash);
+ 				pushIntToTable("difficulty", chart->diff_index);
+ 				pushIntToTable("jacket", m_jacketImg);
+ 			}
+diff --git a/Shared/src/Windows/Debug.cpp b/Shared/src/Windows/Debug.cpp
+index 941231d5..710c5fff 100644
+--- a/Shared/src/Windows/Debug.cpp
++++ b/Shared/src/Windows/Debug.cpp
+@@ -35,7 +35,7 @@ namespace Debug
+ 
+ 		char symFileOut[256];
+ 		char dbgFileOut[256];
+-		ret = SymGetSymbolFile(processHandle, nullptr, *executablePath, sfPdb, symFileOut, sizeof(symFileOut), dbgFileOut, sizeof(dbgFileOut));
++		ret = SymGetSymbolFile(processHandle, nullptr, *executablePath, 2 /* sfPdb */, symFileOut, sizeof(symFileOut), dbgFileOut, sizeof(dbgFileOut));
+ 	}
+ 	Debug::~Debug()
+ 	{

@@ -1,0 +1,35 @@
+# VF Companion for USC
+
+Volforce, goals and a MAXXIVE gauge for [Unnamed SDVX Clone](https://github.com/Drewol/unnamed-sdvx-clone).
+
+| Folder | What it is |
+|---|---|
+| `app/` | The app: reads `maps.db` and shows volforce, best 50, skills and recommendations. See its README. |
+| `skin/` | Nightfall with VF6, VF7, exact levels and the goals from the app |
+| `client/` | Changes to USC: MAXXIVE gauge, jump to a chart from the app, FPS limit in the settings |
+
+## Build the modified USC
+
+You need Git, Node.js 22 and [MSYS2](https://www.msys2.org) in `client/tools/msys64`, with these UCRT64 packages:
+`cmake curl freetype gcc libarchive libiconv libjpeg-turbo libogg libpng libvorbis ninja sdl2-compat zlib`
+(each one starts with `mingw-w64-ucrt-x86_64-`).
+
+In Git Bash, inside `client/`:
+
+```
+git clone --recursive https://github.com/Drewol/unnamed-sdvx-clone source
+git -C source checkout $(cat BASE)
+git -C source submodule update --init --recursive
+git -C source apply ../usc.patch
+bash build.sh
+```
+
+Then copy your USC folder to `client/game`, the `skin` folder to `client/game/skins/Nightfall-VF`, and run `bash install.sh`.
+To open the app with the game, run `npm ci` and `npm run package` in `app/`, and copy the folder it makes in `release/` to `client/companion`.
+
+Use a copy of your game. The original USC reads MAXXIVE scores in `maps.db` as failed.
+
+## Good to know
+
+- How fast the MAXXIVE gauge rises comes from a single measurement made by a fan. The drops are documented by two sources.
+- USC is MIT licensed (`client/LICENSE.md`). The skin is based on Nightfall and belongs to its author.

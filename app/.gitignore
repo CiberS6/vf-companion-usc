@@ -1,0 +1,11 @@
+node_modules
+dist
+release
+.cache
+tests/fixtures
+*.local
+*.log
+.claude/settings.local.json
+# Scores de jogadores: nunca entram no Git.
+*.db
+publish
