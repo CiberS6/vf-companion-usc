@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FILE_POLL_MS, SERVER_POLL_MS } from "../config.ts";
 import { forgetMaps, keepMaps, keptMaps, pickMaps, readFile } from "../lib/mapsFile.ts";
 import type { MapsHandle } from "../lib/mapsFile.ts";
+import { phoneToken } from "../lib/phone.ts";
 import { serverChoose, serverForget, serverMaps, serverStatus } from "../lib/server.ts";
 import type { ServerStatus } from "../lib/server.ts";
 import { later } from "../lib/timer.ts";
@@ -23,6 +24,10 @@ export interface MapsLink {
   forget: () => void;
   /** null sem o programa do zip. */
   server: ServerStatus | null;
+  /** Este telemóvel ainda não foi aceite pelo PC, ou deixou de o ser. */
+  locked: boolean;
+  /** O programa deixou de responder: o que se vê é o último que se leu. */
+  lost: boolean;
 }
 
 /** A ligação ao maps.db: guarda o último, e volta a lê-lo quando o USC o muda. */
@@ -34,7 +39,14 @@ export function useMaps(): MapsLink {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FileErrorKind | null>(null);
   const [server, setServer] = useState<ServerStatus | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [lost, setLost] = useState(false);
   const reading = useRef(false);
+  const see = useCallback((status: ServerStatus | "locked" | null) => {
+    if (status === "locked") phoneToken.drop();
+    setLocked(status === "locked");
+    setServer((old) => (status === "locked" ? null : JSON.stringify(old) === JSON.stringify(status) ? old : status));
+  }, []);
 
   /** `quiet`: sem avisos. O USC pode estar a meio de escrever; daqui a pouco tenta-se outra vez. */
   const read = useCallback(async (source: MapsHandle | File, from: MapsHandle | null, quiet = false) => {
@@ -85,7 +97,7 @@ export function useMaps(): MapsLink {
       const ok = kept?.handle ? (await kept.handle.queryPermission({ mode: "read" }).catch(() => "denied")) === "granted" : false;
       const status = await serverStatus();
       if (!live) return;
-      setServer(status);
+      see(status);
       if (kept) { setLibrary(kept.library); setHandle(kept.handle); setAllowed(ok); }
       setStarting(false);
     })();
@@ -119,12 +131,15 @@ export function useMaps(): MapsLink {
   const hasServer = server !== null;
   useEffect(() => {
     if (!hasServer) return;
-    let stop = () => {}, live = true;
+    let stop = () => {}, live = true, missed = 0;
     const next = () => { stop = later(() => void (async () => {
       const status = await serverStatus();
       if (!live) return;
       // Se o programa fechar, fica o que se sabia: pode voltar a abrir.
-      if (status) setServer((old) => (JSON.stringify(old) === JSON.stringify(status) ? old : status));
+      if (status) see(status);
+      // Uma falha só pode ser o Wi-Fi a hesitar.
+      missed = status ? 0 : missed + 1;
+      setLost(missed > 1);
       next();
     })(), SERVER_POLL_MS); };
     next();
@@ -134,7 +149,7 @@ export function useMaps(): MapsLink {
   const choose = useCallback(async () => {
     if (hasServer) {
       setBusy(true);
-      try { if (await serverChoose()) { tried.current = 0; setServer(await serverStatus()); } } catch { setError("unreadable"); } finally { setBusy(false); }
+      try { if (await serverChoose()) { tried.current = 0; see(await serverStatus()); } } catch { setError("unreadable"); } finally { setBusy(false); }
       return true;
     }
     const picked = await pickMaps();
@@ -150,7 +165,7 @@ export function useMaps(): MapsLink {
     return true;
   }, [handle, choose, read, readServer, server]);
   return {
-    library, starting, busy, error, server, access: server?.maps ? "server" : !handle ? "none" : allowed ? "live" : "ask", choose, refresh,
+    library, starting, busy, error, server, locked, lost, access: server?.maps ? "server" : !handle ? "none" : allowed ? "live" : "ask", choose, refresh,
     open: useCallback((file: File) => read(file, null), [read]),
     forget: useCallback(() => { void forgetMaps(); if (hasServer) void serverForget(); setServer((s) => s && { ...s, maps: null }); setLibrary(null); setHandle(null); setAllowed(false); setError(null); }, [hasServer]),
   };

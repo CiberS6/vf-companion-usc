@@ -17,6 +17,10 @@ With `vf-companion-usc-setup-<version>.zip` you do not have to build anything:
 3. Open `usc-game.exe` in the new "... MAXXIVE" folder.
 
 Your songs stay where they are. To use another songs folder: Settings > Game > Songs folder path.
+When there is a new version, the app shows an **Update** button.
+Versions up to 0.4.3 don't have it: put `vf-companion-usc-updater.bat`, from the release, in the "... MAXXIVE" folder and open it.
+
+To use the app on your phone, press **Connect a phone** in the app on the PC. Windows asks for permission once. Both devices must be on the same home network, and the connection is not encrypted.
 
 ## Build the modified USC
 

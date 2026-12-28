@@ -58,7 +58,7 @@ describe("lista de mapas oficiais", () => {
 });
 
 describe("texto para a skin", () => {
-  const chart = (chartID: string, levelNum: number) => ({ chartID, levelNum }) as ChartEntry;
+  const chart = (chartID: string, levelNum: number) => ({ chartID, levelNum, radar: chartID === "a" ? { notes: 120, peak: 293, tsumami: 80.4, tricky: 0, handtrip: 5, onehand: 60 } : null }) as ChartEntry;
   const charts = [chart("a", 18.5), chart("b", 17.2), chart("c", 19)];
   const pb = (chartID: string, score: number, lamp: Lamp) => ({ chartID, songID: "s", timeAchieved: 1, scoreData: { score, lamp, grade: "S" } });
   const body = { pbs: [pb("a", 9_950_000, "MAXXIVE CLEAR"), pb("b", 9_000_000, "CLEAR")], charts, songs: [{ id: "s" }] } as unknown as PbsBody;
@@ -70,7 +70,7 @@ describe("texto para a skin", () => {
     const { text, version } = skinText(player([{ chart: charts[2], target: { score: 9_800_000, lamp: "MAXXIVE CLEAR" }, gain: 0.012, probability: 0.5 }]), {});
     const mils = (l: number, s: number, lamp: Lamp, f: "vf6" | "vf7") => Math.round(chartVolforce(l, s, lamp, f) * 1000);
     const a6 = mils(18.5, 9_950_000, "MAXXIVE CLEAR", "vf6"), b6 = mils(17.2, 9_000_000, "CLEAR", "vf6"), b7 = mils(17.2, 9_000_000, "CLEAR", "vf7");
-    expect(text).toBe(`VF3 ${version} ${a6 + b6} ${402 + b7} 0 0\na1 18.5 ${a6} 402 1 1\nc3 19 0 0 0 0 9800000 MAXXIVE 12 5.0 50\n`);
+    expect(text).toBe(`VF4 ${version} ${a6 + b6} ${402 + b7} 0 0\na1 18.5 ${a6} 402 1 1 120,293,80,0,5,60\nc3 19 0 0 0 0 - 9800000 MAXXIVE 12 5.0 50\n`);
   });
   it("a versão só muda com o conteúdo", () => {
     expect(skinText(player(), {}).version).toBe(skinText(player(), {}).version);

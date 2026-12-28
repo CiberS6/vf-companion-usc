@@ -7,6 +7,7 @@ local ItemCount = require("common/ItemCount")
 local ItemCursor = require("common/ItemCursor")
 local List = require("common/List")
 local Scrollbar = require("common/Scrollbar")
+local VfData = require("common/VfData")
 
 --#endregion
 
@@ -196,7 +197,9 @@ function SongGrid:drawJacket(x, y, alpha, cachedDiff, isCurrent, jacketSize)
 			},
 		})
 
-		if (isCurrent and cachedDiff.radar) then
+		local radar = isCurrent and (VfData:getRadar(cachedDiff.hash) or cachedDiff.radar)
+
+		if radar then
 			drawRect({
 				x = x,
 				y = y,
@@ -205,7 +208,7 @@ function SongGrid:drawJacket(x, y, alpha, cachedDiff, isCurrent, jacketSize)
 				alpha = alpha * 0.85,
 				color = "Black",
 			})
-			self.radar:draw(x + (jacketSize * 0.5), y + (jacketSize * 0.5), alpha, cachedDiff.radar)
+			self.radar:draw(x + (jacketSize * 0.5), y + (jacketSize * 0.5), alpha, radar)
 		end
 
 		if cachedDiff.rank then

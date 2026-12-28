@@ -2,8 +2,9 @@
 -- VF6 and VF7 of the player, exact chart levels and the suggested goals.
 -- The last answer is kept in JSON/vf.txt, so the results screen can read it too.
 --
--- Line 1: VF3 <version> <vf6> <vf7> <lowest vf6 in the top 50> <lowest vf7 in the top 50>
--- Others: <hash> <level> <vf6> <vf7> <place in the vf6 top 50> <place in the vf7 top 50> [<score> <clear> <gain> <difficulty> <chance>]
+-- Line 1: VF4 <version> <vf6> <vf7> <lowest vf6 in the top 50> <lowest vf7 in the top 50>
+-- Others: <hash> <level> <vf6> <vf7> <place in the vf6 top 50> <place in the vf7 top 50> <radar> [<score> <clear> <gain> <difficulty> <chance>]
+-- Radar: notes,peak,tsumami,tricky,handtrip,onehand from 0 to 200, sometimes more, or "-" without one.
 -- Every VF is in thousandths. A chart outside the top 50 has 0.
 
 local URL = "http://localhost:5174/usc/skin"
@@ -14,6 +15,7 @@ local PICK_INTERVAL = 1
 
 local floor = math.floor
 local max = math.max
+local min = math.min
 
 local GRADES = {
 	{ 9900000, 105 }, { 9800000, 102 }, { 9700000, 100 }, { 9500000, 97 }, { 9300000, 94 },
@@ -33,11 +35,33 @@ local function getFilePath()
 	return path.Absolute(("skins/%s/JSON/vf.txt"):format(game.GetSkin()))
 end
 
+-- The skin draws from 0 to 1. More than that would leave the jacket.
+---@param text string
+---@return RadarData|nil
+local function parseRadar(text)
+	local values = {}
+
+	for value in text:gmatch("%d+") do
+		values[#values + 1] = min(tonumber(value) / 200, 1)
+	end
+
+	if #values == 6 then
+		return {
+			notes = values[1],
+			peak = values[2],
+			tsumami = values[3],
+			tricky = values[4],
+			handTrip = values[5],
+			oneHand = values[6],
+		}
+	end
+end
+
 ---@param text string|nil
 ---@return boolean
 function VfData:parse(text)
 	local version, vf6, vf7, min6, min7 =
-		(text or ""):match("^VF3 (%S+) (%d+) (%d+) (%d+) (%d+)")
+		(text or ""):match("^VF4 (%S+) (%d+) (%d+) (%d+) (%d+)")
 
 	if not version then
 		return false
@@ -45,13 +69,14 @@ function VfData:parse(text)
 
 	local charts = {}
 
-	for hash, level, v6, v7, rank6, rank7, rest in
-		text:gmatch("\n(%x+) ([%d%.]+) (%d+) (%d+) (%d+) (%d+)([^\n]*)")
+	for hash, level, v6, v7, rank6, rank7, radar, rest in
+		text:gmatch("\n(%x+) ([%d%.]+) (%d+) (%d+) (%d+) (%d+) (%S+)([^\n]*)")
 	 do
 		local chart = {
 			level = tonumber(level),
 			[6] = tonumber(v6),
 			[7] = tonumber(v7),
+			radar = parseRadar(radar),
 			rank = { [6] = tonumber(rank6), [7] = tonumber(rank7) },
 		}
 		local score, clear, gain, difficulty, chance =
@@ -158,6 +183,15 @@ end
 ---@return table|nil
 function VfData:get(hash)
 	return hash and self.charts[hash:lower()]
+end
+
+-- Radar of an official chart. The skin's own list stops in 2023.
+---@param hash string|nil
+---@return RadarData|nil
+function VfData:getRadar(hash)
+	local chart = self:get(hash)
+
+	return chart and chart.radar
 end
 
 -- Formula that decides the total and the top 50: VF6, unless the player only wants VF7.

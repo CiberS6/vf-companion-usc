@@ -17,6 +17,6 @@ git -C "$skin" archive HEAD | tar -x -C "$out/files/skins/Nightfall-VF"
 rm -f "$out/files/skins/Nightfall-VF"/{skin.cfg,nautica.json,.gitignore,.gitmodules}
 cp -r "$app/." "$out/files/companion/"
 if grep -rIlF -e "$(git config user.email)" -e "$USERNAME" "$out"; then echo "Personal data in the files above"; exit 1; fi
-if find "$out" -name "*.db" -o -name "*.cfg" -o -name "maps-path.txt" | grep .; then echo "Player files in the zip"; exit 1; fi
+if find "$out" -name "*.db" -o -name "*.cfg" -o -name "maps-path.txt" -o -name "phone.json" -o -name "shared.json" | grep .; then echo "Player files in the zip"; exit 1; fi
 /c/Windows/System32/tar.exe -a -c -f "$(cygpath -w "$out.zip")" -C "$(cygpath -w "$PWD/release")" "$name"
 ls -la "$out.zip"

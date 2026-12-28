@@ -48,7 +48,7 @@ export function Profile({ player, link, name: chosen, onName, formula, onFormula
           {player.lastScoreAt !== null && <div><dt>{t.profile.last}</dt><dd>{dates.date(player.lastScoreAt)}</dd></div>}
         </dl>
         <p className="hint">
-          {t.profile.readAt(dates.dateTime(fetchedAt))} <FileButton link={link} again /> · <button type="button" className="link" onClick={link.forget}>{t.file.forget}</button>
+          {t.profile.readAt(dates.dateTime(fetchedAt))} <FileButton link={link} again />{!link.server?.phone && <> · <button type="button" className="link" onClick={link.forget}>{t.file.forget}</button></>}
         </p>
         <p className="hint">{t.file.access[link.access]}</p>
         {stale && <Notice>{t.profile.stale}</Notice>}

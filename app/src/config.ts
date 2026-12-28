@@ -15,6 +15,8 @@ export const USC_NOTES_RATIO = 0.927;
 export const FILE_POLL_MS = 5_000;
 /** O mesmo com o programa do zip, que só responde com a data do ficheiro. Continua com a página atrás do jogo. */
 export const SERVER_POLL_MS = 2_000;
+/** De quanto em quanto tempo o ecrã de ligar o telemóvel vê como vai a ligação. */
+export const PHONE_POLL_MS = 1_500;
 
 /** Depois disto, avisa que os scores podem estar desatualizados. */
 export const STALE_SCORES_MS = 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +26,10 @@ export const SEEDS_BASE = "https://raw.githubusercontent.com/zkldi/Tachi/main/db
 export const CHART_INDEX_SITE = "https://sdvxindex.com";
 /** Fração mínima de charts face à geração anterior. */
 export const MIN_CHART_RATIO = 0.95;
+/** As versões da app com o USC modificado, e de quanto em quanto tempo se pergunta por uma nova. */
+export const RELEASES_URL = "https://github.com/CiberS6/vf-companion-usc/releases";
+export const RELEASE_API_URL = "https://api.github.com/repos/CiberS6/vf-companion-usc/releases/latest";
+export const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 /** A lista do site online, que muda todos os dias. É feita pelo projeto da arcada com os dados do Tachi e do site das charts. */
 export const ONLINE_CHARTS_URL = "https://cibers6.github.io/vf-companion/charts.json";
 /** De quanto em quanto tempo se pergunta por uma lista nova, e quanto se espera por ela ao abrir a app. */
@@ -216,6 +222,8 @@ export const TRAINING_STEPS = 8;
 export const TRAINING_MIN_Z = 0.8;
 /** Objetivo usado para subir o radar: um pouco acima do esperado, com cerca de 40% de hipótese. */
 export const RADAR_GOAL_SIGMAS = 0.25;
+/** Até onde vai "Ao teu nível" na lista do radar, acima do mapa do meio do B50. */
+export const RADAR_LEVEL_REACH = 1;
 /** Dias guardados na evolução do volforce. */
 export const HISTORY_DAYS = 1000;
 /** Sessões mostradas de cada vez no Histórico. */

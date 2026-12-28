@@ -17,3 +17,7 @@ PORTUGUÊS
 O Windows pode avisar que não conhece o ficheiro. Os dois scripts são texto simples: podes lê-los antes.
 O maps.db só é lido neste computador. Nunca é enviado nem alterado.
 Todos os dias a app vai buscar a lista de mapas oficiais, por isso os novos contam sem atualizares a app.
+
+Phone: press "Connect a phone" in the app. Use it only on your home network.
+To remove the Windows permission later, right-click phone.ps1 in this folder, open a terminal there and run:
+powershell -ExecutionPolicy Bypass -File phone.ps1 -Remove

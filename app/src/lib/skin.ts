@@ -3,6 +3,7 @@ import { evaluateGoal } from "./goal.ts";
 import type { Goals } from "./goals.ts";
 import type { Player } from "./player.ts";
 import { difficultyOf } from "./recommend.ts";
+import { RADAR_KEYS } from "./types.ts";
 import { B50_SIZE, chartVolforce } from "./volforce.ts";
 import type { Formula } from "./volforce.ts";
 
@@ -39,9 +40,10 @@ export function skinText(player: Player, goals: Goals): { version: string; text:
     const goal = own && !own.alreadyDone ? own : rec ? { ...rec.target, gain: rec.gain, probability: rec.probability } : null;
     const tail = goal ? [goal.score, LAMP_SHORT[goal.lamp], mils(goal.gain),
       goal.probability === null ? "0" : difficultyOf(goal.probability).toFixed(1), Math.round((goal.probability ?? 0) * 100)] : [];
-    return [[hash, chart.levelNum, vf6.of.get(chartID) ?? 0, vf7.of.get(chartID) ?? 0, vf6.place.get(chartID) ?? 0, vf7.place.get(chartID) ?? 0, ...tail].join(" ")];
+    return [[hash, chart.levelNum, vf6.of.get(chartID) ?? 0, vf7.of.get(chartID) ?? 0, vf6.place.get(chartID) ?? 0, vf7.place.get(chartID) ?? 0,
+      chart.radar ? RADAR_KEYS.map((k) => Math.round(chart.radar![k])).join(",") : "-", ...tail].join(" ")];
   });
   const totals = [vf6.total, vf7.total, vf6.lowest, vf7.lowest].join(" ");
   const version = versionOf([totals, ...lines].join("\n"));
-  return { version, text: `${[`VF3 ${version} ${totals}`, ...lines].join("\n")}\n` };
+  return { version, text: `${[`VF4 ${version} ${totals}`, ...lines].join("\n")}\n` };
 }

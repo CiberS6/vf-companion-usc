@@ -6,7 +6,8 @@ ENGLISH
 3. Choose the usc-game.exe you play with now. Setup makes a copy next to it, called "... MAXXIVE".
 4. Open usc-game.exe in the new folder. VF Companion opens with it.
 Your original game is not changed. Both games use the same songs, but scores are separate from now on.
-To update later, run the new setup.bat and choose the same game: your scores and settings stay.
+To update later, press Update when VF Companion says there is a new version. You can also run the
+new setup.bat and choose the same game. Either way, your scores and settings stay.
 To turn the app off: Settings > Skin > VF COMPANION.
 Windows may warn about an unknown file. The two setup scripts are plain text: you can read them first.
 

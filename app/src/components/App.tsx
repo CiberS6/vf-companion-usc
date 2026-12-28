@@ -3,6 +3,9 @@ import { I18nContext, i18nFor, LANG_NAMES, LANGS, readLang, writeLang } from "..
 import type { Lang } from "../i18n/index.tsx";
 import { latestList } from "../lib/chartList.ts";
 import { latestKnown } from "../lib/knownCharts.ts";
+import { takeLinkKey } from "../lib/phone.ts";
+import { newLink, syncShared } from "../lib/shared.ts";
+import { later } from "../lib/timer.ts";
 import { serverSkin } from "../lib/server.ts";
 import { skinText } from "../lib/skin.ts";
 import { buildChartIndex } from "../lib/model.ts";
@@ -32,9 +35,11 @@ import { History } from "./History.tsx";
 import { GoalsContext } from "./goals.tsx";
 import { MarksContext } from "./marks.tsx";
 import { GameContext, PickToast, usePick } from "./PickButton.tsx";
+import { PairForm, PhonePanel } from "./PhonePanel.tsx";
 import { Profile } from "./Profile.tsx";
 import { Recommendations } from "./Recommendations.tsx";
 import { Session } from "./Session.tsx";
+import { AppUpdate } from "./AppUpdate.tsx";
 import { BackupData } from "./BackupData.tsx";
 import { InstallButton } from "./InstallButton.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -42,7 +47,7 @@ import { Today } from "./Today.tsx";
 import { Skills } from "./Skills.tsx";
 import { ChartsById, Notice } from "./ui.tsx";
 import { useMaps } from "./useMaps.ts";
-import { CHART_INDEX_SITE, JACKETS_URL } from "../config.ts";
+import { CHART_INDEX_SITE, JACKETS_URL, SERVER_POLL_MS } from "../config.ts";
 
 const TABS = ["today", "recs", "session", "skills", "calc", "goal", "b50", "history"] as const;
 type Tab = (typeof TABS)[number];
@@ -139,7 +144,33 @@ export function App() {
   const game = usePick(installed, maps.server);
   const skin = useMemo(() => (visible && maps.server ? skinText(visible, chosen.goals) : null), [visible, chosen.goals, !maps.server]);
   const shown = maps.server?.skin;
-  useEffect(() => { if (skin && shown !== skin.version) void serverSkin(skin.text).catch(() => undefined); }, [skin, shown]);
+  // Com a página do PC aberta, é só ela que envia: dois aparelhos com fórmulas diferentes trocavam o texto sem parar.
+  const sends = maps.server && (!maps.server.phone || !maps.server.deskOpen);
+  useEffect(() => { if (sends && skin && shown !== skin.version) void serverSkin(skin.text).catch(() => undefined); }, [skin, shown, sends]);
+
+  // Já aceite, mas abriu outra vez o QR: a chave não fica no endereço.
+  useEffect(() => { if (maps.server?.phone) takeLinkKey(); }, [maps.server?.phone]);
+
+  // Com telemóveis ligados, objetivos, favoritos e sessões são os mesmos em todos.
+  const sharing = !!maps.server?.sharing && userId > 0;
+  const [sessionRound, setSessionRound] = useState(0);
+  useEffect(() => {
+    if (!sharing) return;
+    const link = newLink();
+    let stop = () => {}, live = true;
+    const step = async () => {
+      const changed = await syncShared(link).catch(() => "none" as const);
+      if (!live) return;
+      if (changed !== "none") {
+        setMarks(readMarks());
+        setChosen({ userId, goals: readGoals(userId), met: readMet(userId) });
+      }
+      if (changed === "all") setSessionRound((n) => n + 1);
+      stop = later(() => void step(), SERVER_POLL_MS);
+    };
+    void step();
+    return () => { live = false; stop(); };
+  }, [sharing, userId]);
 
   return (
     <I18nContext value={i18n}>
@@ -160,14 +191,18 @@ export function App() {
         </label>
       </header>
       <main>
+        <AppUpdate version={maps.server?.version ?? null} />
         {maps.error && <Notice tone="error">{t.file.errors[maps.error]}</Notice>}
         {chartsFailed && (
           <Notice tone="error">{t.app.chartsFailed} <button type="button" className="link" onClick={() => void loadCharts()}>{t.common.retry}</button></Notice>
         )}
+        {maps.locked && <PairForm />}
+        {maps.lost && maps.server?.phone && <Notice tone="error">{t.phone.errors.offline}</Notice>}
+        {maps.server && !maps.server.phone && <PhonePanel />}
         {player ? (
           <Profile player={player} link={maps} name={name} onName={setName} formula={formula} onFormula={(next) => { chooseFormula(next); writeFormula(next); }}
             maxxive={maxxive} onMaxxive={(on) => { chooseMaxxive(on); writeMaxxive(on); }} />
-        ) : !maps.starting && !library && (
+        ) : maps.server?.phone && !maps.server.maps ? <Notice>{t.phone.noFile}</Notice> : !maps.locked && !maps.starting && !library && (
           <div className="intro">
             <h1>{t.app.introTitle}</h1>
             <p>{t.app.introText}</p>
@@ -176,7 +211,7 @@ export function App() {
             <p className="hint">{t.file.privacy}</p>
           </div>
         )}
-        {index && (
+        {index && !maps.locked && (
           <>
             {player && (
               <nav className="tabs" aria-label={t.app.sections}>
@@ -188,7 +223,7 @@ export function App() {
             {visible && tab === "today" && <Today key={`today|${visible.data.user.id}`} player={visible} index={visible.index} last={lastVisit} onGo={setTab} />}
             {/* As recomendações ficam montadas, para não perder filtros nem objetivos abertos. */}
             {visible && <div hidden={tab !== "recs"}><Recommendations key={visible.data.user.id} player={visible} index={visible.index} /></div>}
-            {visible && tab === "session" && <Session key={`session|${visible.data.user.id}`} player={visible} index={visible.index} />}
+            {visible && tab === "session" && <Session key={`session|${visible.data.user.id}|${sessionRound}`} player={visible} index={visible.index} />}
             {visible && <div hidden={tab !== "goal"}><Rank key={`${formula}|${maxxive}|${visible.data.user.id}|${visible.data.fetchedAt}`} player={visible} index={visible.index} /></div>}
             {player && tab === "history" && <History player={player} />}
             {(!player || tab === "calc") && <Calculator index={player?.index ?? index} player={player} chart={picked} onChart={setPicked} random={<RandomChart index={player?.index ?? index} player={visible} />} />}

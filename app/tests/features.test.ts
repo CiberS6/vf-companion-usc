@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NEAR_GAP, SESSION_SIZES } from "../src/config.ts";
-import { radarGoals } from "../src/lib/gameRadar.ts";
+import { arrangeRadarGoals, radarGoals } from "../src/lib/gameRadar.ts";
 import { buildChartIndex } from "../src/lib/model.ts";
 import { findNearly } from "../src/lib/nearly.ts";
 import { analyzePlayer } from "../src/lib/player.ts";
@@ -247,6 +247,24 @@ describe("treino e radar", () => {
     const goal = radarGoals("tsumami", me.radar, me.summary.rated, index, me.model!).find((g) => !g.current)!;
     const after = player(1, 0, { [goal.chart.chartID]: [goal.score, "CLEAR"] });
     expect(after.radar.values.tsumami - me.radar.values.tsumami).toBeCloseTo(goal.gain, 5);
+    expect(after.radar.sources.tsumami.find((s) => s.rated.pb.chartID === goal.chart.chartID)!.points / 100).toBeCloseTo(goal.worth, 5);
+  });
+  it("a lista completa do radar filtra e ordena sem perder mapas", () => {
+    const goals = radarGoals("tsumami", me.radar, me.summary.rated, index, me.model!);
+    const all = { level: null, top: null, played: "" } as const;
+    expect(goals.length).toBeGreaterThan(10);
+    expect(arrangeRadarGoals(goals, all, "gain", index)).toEqual(goals);
+    const fresh = arrangeRadarGoals(goals, { ...all, played: "new" }, "gain", index), old = arrangeRadarGoals(goals, { ...all, played: "played" }, "gain", index);
+    expect(fresh.every((g) => !g.current) && old.every((g) => g.current)).toBe(true);
+    expect(fresh.length + old.length).toBe(goals.length);
+    expect(arrangeRadarGoals(goals, { ...all, level: 18 }, "gain", index).every((g) => Math.floor(g.chart.levelNum) === 18)).toBe(true);
+    const near = arrangeRadarGoals(goals, { ...all, top: 18 }, "gain", index);
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.length).toBeLessThan(goals.length);
+    expect(near.every((g) => index.features.get(g.chart.chartID)!.d <= 18)).toBe(true);
+    const levels = arrangeRadarGoals(goals, all, "easiest", index).map((g) => g.chart.levelNum);
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
+    expect(arrangeRadarGoals(goals, all, "hardest", index)[0]!.chart.levelNum).toBe(Math.max(...levels));
   });
 });
 

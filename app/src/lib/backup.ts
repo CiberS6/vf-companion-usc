@@ -57,15 +57,16 @@ export function countBackup({ notes, users }: Backup): BackupCount {
   };
 }
 
-/** Junta o ficheiro ao que já cá está: em cada coisa ganha a mudança mais recente, e nada do aparelho se perde. */
-export function restoreBackup(b: Backup): void {
+/** `tieWins`: entre duas listas da mesma hora fica a que vem de fora. É o caso de um telemóvel novo, que fez a dele sozinho.
+ * Junta o ficheiro ao que já cá está: em cada coisa ganha a mudança mais recente, e nada do aparelho se perde. */
+export function restoreBackup(b: Backup, tieWins = false): void {
   writeNotes(mergeNotes(readNotes(), b.notes));
   for (const [key, u] of Object.entries(b.users)) {
     const id = Number(key);
     writeGoals(id, u.goals);
     writeMet(id, u.met);
     writeSaved(id, u.saved);
-    if (u.session && (!readSession(id) || u.session.at > readSessionAt(id))) {
+    if (u.session && (!readSession(id) || u.session.at > readSessionAt(id) || (tieWins && u.session.at === readSessionAt(id)))) {
       writeSession(id, u.session.items);
       writeSessionAt(id, u.session.at);
       writeSessionNames(id, u.session.names);
