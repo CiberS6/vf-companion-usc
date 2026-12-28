@@ -5,7 +5,7 @@ Volforce, goals and a MAXXIVE gauge for [Unnamed SDVX Clone](https://github.com/
 | Folder | What it is |
 |---|---|
 | `app/` | The app: reads `maps.db` and shows volforce, best 50, skills and recommendations. See its README. |
-| `skin/` | Nightfall with VF6, VF7, exact levels and the goals from the app |
+| `skin/` | [Nightfall](https://github.com/Hoshikara/Nightfall) with VF6, VF7, exact levels and the goals from the app |
 | `client/` | Changes to USC: MAXXIVE gauge, jump to a chart from the app, FPS limit in the settings |
 
 ## Easy setup
@@ -42,4 +42,5 @@ Use a copy of your game. The original USC reads MAXXIVE scores in `maps.db` as f
 ## Good to know
 
 - How fast the MAXXIVE gauge rises comes from a single measurement made by a fan. The drops are documented by two sources.
-- USC is MIT licensed (`client/LICENSE.md`). The skin is based on Nightfall and belongs to its author.
+- The original USC was released by its authors under the MIT license, which asks for their notice to stay with every copy: `client/LICENSE.md`.
+- The skin is based on [Nightfall](https://github.com/Hoshikara/Nightfall) by Hoshikara and belongs to its author.
